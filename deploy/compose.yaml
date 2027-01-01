@@ -212,7 +212,7 @@ services:
   # leaves a new workflow's webhook answering 404 until a restart, which is what went wrong
   # with the separate setup container.) bin/deploy.sh restarts n8n when the files change.
   n8n:
-    image: n8nio/n8n:2.49.9
+    image: n8nio/n8n:3.7.6
     entrypoint: ["/bin/sh", "-c"]
     command:
       - >-
