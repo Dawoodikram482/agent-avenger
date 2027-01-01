@@ -1,0 +1,9 @@
+[Unit]
+Description=Pit Wall: back the database up to OCI Object Storage
+After=docker.service
+Requires=docker.service
+
+[Service]
+Type=oneshot
+ExecStart=/opt/agent-avenger/deploy/bin/backup.sh
+TimeoutStartSec=1h

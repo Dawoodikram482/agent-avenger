@@ -1,0 +1,43 @@
+[project]
+name = "agent-avenger"
+version = "0.1.0"
+description = "Hub of the Agent Avenger Project: the Pit Wall stack (deploy/) and its infrastructure (infra/)"
+readme = "README.md"
+requires-python = ">=3.12"
+dependencies = []
+
+[dependency-groups]
+dev = [
+    "actionlint-py>=1.7",
+    "poethepoet>=0.37",
+    "pre-commit>=4.3",
+    "pytest>=8.4",
+    "pyyaml>=6.0",
+    "ruff>=0.14",
+    "shellcheck-py>=0.11",
+]
+
+[tool.uv]
+package = false  # nothing to install: checks and tests only
+
+[tool.ruff]
+line-length = 110
+target-version = "py312"
+
+[tool.ruff.lint]
+select = ["E", "F", "W", "I", "B", "UP", "S", "PT"]
+ignore = ["S101"]  # asserts are how pytest checks
+
+[tool.ruff.lint.per-file-ignores]
+"deploy/tests/*" = ["S603", "S607"]  # runs docker and shellcheck on purpose
+
+[tool.pytest.ini_options]
+testpaths = ["deploy/tests"]
+addopts = "-q"
+
+[tool.poe.tasks]
+lint = { sequence = [{ cmd = "ruff check ." }, { cmd = "ruff format --check ." }], help = "Lint and check formatting" }
+test = { cmd = "pytest", help = "Stack tests, compose validation and shellcheck" }
+actionlint = { cmd = "actionlint", help = "Check the GitHub workflows" }
+check = { sequence = ["lint", "test", "actionlint"], help = "Everything CI runs (Terraform is checked in CI only)" }
+hooks = { cmd = "pre-commit install", help = "Install the git pre-commit hooks" }

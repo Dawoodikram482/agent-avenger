@@ -1,0 +1,251 @@
+# Pit Wall's stack: Postgres, the ingest service, n8n, the MCP server, the agent, ask_sql's
+# text-to-SQL service and model, and the web UI.
+#
+# This file is what runs on the always-on VM (PW-28): every service is a released image,
+# pinned to its version, so a merged change to this file is a deploy. The VM checks this
+# repo every 5 minutes and applies what changed (bin/deploy.sh). Dependabot proposes the
+# version bumps.
+#
+#   On the VM:     docker compose up -d                 (bin/deploy.sh does this for you)
+#   On your PC:    docker compose -f compose.yaml -f compose.dev.yaml up -d --build
+#                  builds from your clones next to this repo (see compose.dev.yaml)
+#
+# Settings and secrets come from .env next to this file (cp .env.example .env). It is
+# git-ignored; nothing secret is ever in this repo. Every port is bound to 127.0.0.1: on the
+# VM, Tailscale serves the UI, n8n and the MCP server to your own devices only (no port is
+# open to the internet). See README.md.
+name: pitwall
+
+x-logging: &logging
+  # Also set for the whole Docker daemon on the VM; here so your PC gets it too.
+  driver: json-file
+  options:
+    max-size: 10m
+    max-file: "3"
+
+services:
+  db:
+    # Same major version as CI and the Neon copy the demo reads. Dependabot bumps the tag.
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_USER: pitwall
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env}
+      POSTGRES_DB: pitwall
+      # Read by postgres/init/10-reader.sh on the first start: the read-only login.
+      PITWALL_READER_PASSWORD: ${PITWALL_READER_PASSWORD:?set PITWALL_READER_PASSWORD in .env}
+    ports:
+      - "127.0.0.1:${POSTGRES_PORT:-5432}:5432"
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+      - ./postgres/init:/docker-entrypoint-initdb.d:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U pitwall -d pitwall"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+    logging: *logging
+    restart: unless-stopped
+
+  ingest:
+    image: ghcr.io/dawoodikram482/pitwall-ingest:0.11.1
+    # Migrations first, so a new schema is in place before the service answers.
+    command: ["sh", "-c", "alembic upgrade head && exec python -m pitwall_ingest"]
+    environment:
+      DATABASE_URL: postgresql+psycopg://pitwall:${POSTGRES_PASSWORD}@db:5432/pitwall
+      INGEST_API_TOKEN: ${INGEST_API_TOKEN:?set INGEST_API_TOKEN in .env}
+      ENVIRONMENT: production
+      LOG_FORMAT: json
+      OPENF1_CACHE_DIR: ""                # the container has no writable cache folder
+      SCHEDULE_FIRST_DELAY_MINUTES: ${SCHEDULE_FIRST_DELAY_MINUTES:-120}
+      SCHEDULE_RETRY_MINUTES: ${SCHEDULE_RETRY_MINUTES:-30,60,120,240}
+      SCHEDULE_LOADS_PER_TICK: ${SCHEDULE_LOADS_PER_TICK:-3}
+      SCHEDULE_SESSIONS: ${SCHEDULE_SESSIONS:-Race,Qualifying,Sprint,Sprint Qualifying}
+      SCHEDULE_CATCH_UP_HOURS: ${SCHEDULE_CATCH_UP_HOURS:-72}
+      SCHEDULE_ALLOW_CLOCK_OVERRIDE: "false"
+      # For `docker compose exec ingest pitwall-ingest debrief request ...` (PW-30)
+      DEBRIEF_WEBHOOK_URL: http://n8n:5678/webhook/pitwall-debrief
+      DEBRIEF_WAIT_MINUTES: ${DEBRIEF_WAIT_MINUTES:-30}
+    ports:
+      - "127.0.0.1:${INGEST_PORT:-8000}:8000"
+    depends_on:
+      db:
+        condition: service_healthy
+    logging: *logging
+    restart: unless-stopped
+
+  # The MCP server (PW-14): the data tools the strategist calls, with the read-only login.
+  mcp:
+    image: ghcr.io/dawoodikram482/pitwall-mcp:0.7.1
+    environment:
+      DATABASE_URL: &reader-url postgresql+psycopg://pitwall_reader:${PITWALL_READER_PASSWORD}@db:5432/pitwall
+      HOST: 0.0.0.0
+      PORT: "8000"
+      ENVIRONMENT: production
+      LOG_FORMAT: json
+      PITWALL_SQL_URL: http://sql:8000    # ask_sql (PW-26)
+      PITWALL_SQL_TOKEN: ${ASK_API_TOKEN:?set ASK_API_TOKEN in .env}
+    ports:
+      - "127.0.0.1:${MCP_PORT:-8001}:8000"   # Claude Desktop, through Tailscale on the VM
+    depends_on:
+      db:
+        condition: service_healthy
+      sql:
+        condition: service_started
+    logging: *logging
+    restart: unless-stopped
+
+  # ask_sql's text-to-SQL service (PW-26): the fine-tuned model (llm) first, Groq as the
+  # fallback. It refuses to answer with a login that can write.
+  sql:
+    image: ghcr.io/dawoodikram482/pitwall-sql:0.4.2
+    environment:
+      DATABASE_URL: *reader-url
+      HOST: 0.0.0.0
+      PORT: "8000"
+      LLAMA_URL: http://llm:8080/v1
+      ASK_BACKENDS: finetuned,groq
+      ASK_API_TOKEN: ${ASK_API_TOKEN}
+      GROQ_API_KEY: ${GROQ_API_KEY:-}
+    ports:
+      - "127.0.0.1:${SQL_PORT:-8090}:8000"
+    depends_on:
+      db:
+        condition: service_healthy
+      llm:
+        condition: service_started     # until the model is up, the Groq fallback answers
+    logging: *logging
+    restart: unless-stopped
+
+  # The fine-tuned model (PW-24) as a 4-bit GGUF (PW-26) in llama.cpp's server, on the CPU.
+  # The first start downloads the GGUF (about 1 GB) into the llm-models volume. One slot
+  # (-np 1) keeps the long schema prompt in the prompt cache. llama.cpp publishes server
+  # images from a daily build; set LLM_IMAGE to a digest you tested to pin it.
+  llm:
+    image: ${LLM_IMAGE:-ghcr.io/ggml-org/llama.cpp:server}
+    command:
+      - -hf
+      - ${PITWALL_GGUF_REPO:?set PITWALL_GGUF_REPO in .env}:Q4_K_M
+      - --alias
+      - pitwall-sql
+      - --host
+      - 0.0.0.0
+      - --port
+      - "8080"
+      - -c
+      - "4096"
+      - -np
+      - "1"
+      - --jinja
+      - -t
+      - ${LLM_THREADS:-2}
+    environment:
+      HF_TOKEN: ${PITWALL_HF_TOKEN:-}    # read access is enough; empty for a public repo
+      LLAMA_CACHE: /models
+    volumes:
+      - llm-models:/models
+    ports:
+      - "127.0.0.1:${LLM_PORT:-8081}:8080"
+    mem_limit: 3g
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "http://localhost:8080/health"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 10m                # the first download
+    logging: *logging
+    restart: unless-stopped
+
+  # The agent (PW-17..PW-19): the strategist, which also writes the debriefs.
+  agent:
+    image: ghcr.io/dawoodikram482/pitwall-agent:0.8.1
+    environment:
+      HOST: 0.0.0.0
+      PORT: "8000"
+      PITWALL_MCP_URL: http://mcp:8000/mcp
+      ENVIRONMENT: production
+      LOG_FORMAT: json
+      LLM_PROVIDERS: ${LLM_PROVIDERS:-groq:openai/gpt-oss-120b,groq:openai/gpt-oss-20b,gemini}
+      GROQ_API_KEY: ${GROQ_API_KEY:-}
+      GEMINI_API_KEY: ${GEMINI_API_KEY:-}
+      # Waits out Groq's per-minute limit instead of failing a debrief (PW-30).
+      LLM_RATE_LIMIT_MAX_WAIT_SECONDS: ${LLM_RATE_LIMIT_MAX_WAIT_SECONDS:-180}
+      # Tracing is on only when both keys are set. Only the agent gets them.
+      LANGFUSE_PUBLIC_KEY: ${LANGFUSE_PUBLIC_KEY:-}
+      LANGFUSE_SECRET_KEY: ${LANGFUSE_SECRET_KEY:-}
+      LANGFUSE_BASE_URL: ${LANGFUSE_BASE_URL:-https://cloud.langfuse.com}
+    ports:
+      - "127.0.0.1:${AGENT_PORT:-8080}:8000"
+    depends_on:
+      mcp:
+        condition: service_healthy
+    logging: *logging
+    restart: unless-stopped
+
+  # The web UI (PW-20): chat, race charts, debrief review (it holds the ingest token) and
+  # free questions through ask_sql. Never public: the review tab can approve debriefs.
+  ui:
+    image: ghcr.io/dawoodikram482/pitwall-ui:0.2.1
+    environment:
+      HOST: 0.0.0.0
+      PORT: "7860"
+      LOG_FORMAT: json
+      AGENT_URL: http://agent:8000
+      MCP_URL: http://mcp:8000/mcp
+      INGEST_URL: http://ingest:8000
+      INGEST_API_TOKEN: ${INGEST_API_TOKEN}
+      REVIEWER: ${PITWALL_REVIEWER:-reviewer}
+    ports:
+      - "127.0.0.1:${UI_PORT:-7860}:7860"
+    depends_on:
+      agent:
+        condition: service_started
+      mcp:
+        condition: service_started
+      ingest:
+        condition: service_started
+    logging: *logging
+    restart: unless-stopped
+
+  # n8n runs the post-session loads (PW-9) and the race debriefs (PW-19). The workflows in
+  # n8n/workflows/ are the source of truth: n8n imports and publishes them every time it
+  # starts, before it registers any webhook. (Importing into an n8n that is already running
+  # leaves a new workflow's webhook answering 404 until a restart, which is what went wrong
+  # with the separate setup container.) bin/deploy.sh restarts n8n when the files change.
+  n8n:
+    image: n8nio/n8n:2.49.9
+    entrypoint: ["/bin/sh", "-c"]
+    command:
+      - >-
+        n8n import:workflow --separate --input=/workflows &&
+        n8n publish:workflow --id=pitwallSchedule1 &&
+        n8n publish:workflow --id=pitwallDebrief01 &&
+        exec n8n start
+    environment:
+      GENERIC_TIMEZONE: UTC
+      TZ: UTC
+      N8N_DIAGNOSTICS_ENABLED: "false"
+      N8N_PERSONALIZATION_ENABLED: "false"
+      N8N_SECURE_COOKIE: "false"            # only reached through localhost or Tailscale
+      N8N_BLOCK_ENV_ACCESS_IN_NODE: "false" # the workflows read the five settings below
+      INGEST_URL: http://ingest:8000
+      AGENT_URL: http://agent:8000
+      INGEST_API_TOKEN: ${INGEST_API_TOKEN}
+      ALERT_URL: ${PITWALL_ALERT_URL:-}
+      DEBRIEF_URL: http://localhost:5678/webhook/pitwall-debrief
+    volumes:
+      - n8n-data:/home/node/.n8n
+      - ./n8n/workflows:/workflows:ro
+    ports:
+      - "127.0.0.1:${N8N_PORT:-5678}:5678"
+    depends_on:
+      ingest:
+        condition: service_healthy
+      agent:
+        condition: service_started
+    logging: *logging
+    restart: unless-stopped
+
+volumes:
+  pgdata:
+  n8n-data:
+  llm-models:
