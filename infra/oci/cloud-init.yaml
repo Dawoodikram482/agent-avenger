@@ -1,0 +1,37 @@
+#cloud-config
+# First boot of the Pit Wall VM (rendered by vm.tf). Everything after this comes from the
+# hub repo: deploy/bin/install.sh sets up the timers, deploy/bin/deploy.sh the stack.
+package_update: true
+package_upgrade: true
+packages:
+  - docker.io
+  - docker-compose-v2
+  - git
+  - curl
+  - unattended-upgrades
+
+write_files:
+  # Keep container logs small on a small disk.
+  - path: /etc/docker/daemon.json
+    content: |
+      {"log-driver": "json-file", "log-opts": {"max-size": "10m", "max-file": "3"}}
+  # What only the VM knows; read by deploy/bin/backup.sh.
+  - path: /etc/pitwall/infra.env
+    permissions: "0600"
+    content: |
+      BACKUP_PAR_URL=${backup_par_url}
+  # The journal too: at most 500 MB.
+  - path: /etc/systemd/journald.conf.d/pitwall.conf
+    content: |
+      [Journal]
+      SystemMaxUse=500M
+
+runcmd:
+  - systemctl restart systemd-journald
+  - systemctl enable --now docker
+  - systemctl restart docker
+  # Tailscale: the only way in. --ssh lets your own devices SSH in through it.
+  - curl -fsSL https://tailscale.com/install.sh | sh
+  - tailscale up --auth-key='${tailscale_auth_key}' --ssh --hostname=pitwall
+  - for i in 1 2 3 4 5; do git clone ${repo_url} /opt/agent-avenger && break; sleep 30; done
+  - bash /opt/agent-avenger/deploy/bin/install.sh

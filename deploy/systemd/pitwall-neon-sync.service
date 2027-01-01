@@ -1,0 +1,9 @@
+[Unit]
+Description=Pit Wall: copy the database to Neon for the public demo
+After=docker.service
+Requires=docker.service
+
+[Service]
+Type=oneshot
+ExecStart=/bin/bash /opt/agent-avenger/deploy/bin/neon-sync.sh
+TimeoutStartSec=1h

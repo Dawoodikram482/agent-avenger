@@ -1,0 +1,7 @@
+# Keep LF line endings in the repo on every OS (Windows checkouts included): the VM runs
+# these shell scripts and systemd units as they are.
+* text=auto eol=lf
+
+*.ps1 text eol=crlf
+*.bat text eol=crlf
+*.png binary

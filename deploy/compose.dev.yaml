@@ -1,0 +1,31 @@
+# On your PC: the same stack, built from your clones next to this repo instead of pulled.
+#
+#   cd "C:\Agent Avengers\agent-avenger\deploy"
+#   docker compose -f compose.yaml -f compose.dev.yaml up -d --build
+#
+# Expects the clones side by side, as in C:\Agent Avengers:
+#   agent-avenger\  pitwall-ingest\  pitwall-mcp\  pitwall-sql\  pitwall-agent\  pitwall-ui\
+# The settings still come from this folder's .env: one file for the whole stack. The
+# services' own .env files are only for running them outside Docker.
+services:
+  ingest:
+    build: ../../pitwall-ingest
+    image: pitwall-ingest:local
+    environment:
+      SCHEDULE_ALLOW_CLOCK_OVERRIDE: ${SCHEDULE_ALLOW_CLOCK_OVERRIDE:-false}
+
+  mcp:
+    build: ../../pitwall-mcp
+    image: pitwall-mcp:local
+
+  sql:
+    build: ../../pitwall-sql
+    image: pitwall-sql:local
+
+  agent:
+    build: ../../pitwall-agent
+    image: pitwall-agent:local
+
+  ui:
+    build: ../../pitwall-ui
+    image: pitwall-ui:local
