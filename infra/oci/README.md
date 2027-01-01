@@ -23,5 +23,5 @@ at all. If the VM fails with "Out of host capacity", try `availability_domain_in
 
 **Rebuild:** cloud-init runs only on the first boot, and the VM ignores newer images on
 purpose, so it is never rebuilt by accident. To rebuild it on purpose: let a backup run
-(or `sudo /opt/agent-avenger/deploy/bin/backup.sh`), then raise `vm_generation` by one,
+(or `sudo bash /opt/agent-avenger/deploy/bin/backup.sh`), then raise `vm_generation` by one,
 paste a fresh Tailscale key, and Apply. Pick Terraform 1.5 or newer for the stack.

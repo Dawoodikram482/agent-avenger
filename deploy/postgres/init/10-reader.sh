@@ -6,7 +6,10 @@
 # again, for a volume that already has data (the old stack in pitwall-ingest used the same
 # volume name) or after changing the password:
 #   docker compose exec db sh /docker-entrypoint-initdb.d/10-reader.sh
-set -eu
+#
+# Postgres sources this file when it is not executable (a Windows checkout drops the bit),
+# so it sets no shell options and never exits: it only runs psql, which stops at the first
+# error (ON_ERROR_STOP), and a missing password stops the first start with a message.
 
 : "${PITWALL_READER_PASSWORD:?PITWALL_READER_PASSWORD is not set}"
 

@@ -34,4 +34,4 @@ runcmd:
   - curl -fsSL https://tailscale.com/install.sh | sh
   - tailscale up --auth-key='${tailscale_auth_key}' --ssh --hostname=pitwall
   - for i in 1 2 3 4 5; do git clone ${repo_url} /opt/agent-avenger && break; sleep 30; done
-  - /opt/agent-avenger/deploy/bin/install.sh
+  - bash /opt/agent-avenger/deploy/bin/install.sh

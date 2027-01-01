@@ -4,7 +4,6 @@ Run with: uv run poe check   (CI runs the same)
 """
 
 import json
-import os
 import re
 import shutil
 import subprocess
@@ -178,14 +177,12 @@ def unit(name: str) -> str:
 
 @pytest.mark.parametrize("job", ["deploy", "backup", "neon-sync"])
 def test_each_job_has_a_timer_and_runs_an_executable_script(job: str) -> None:
-    exec_start = re.search(r"^ExecStart=(\S+)$", unit(f"pitwall-{job}.service"), re.M)
+    exec_start = re.search(r"^ExecStart=(.+)$", unit(f"pitwall-{job}.service"), re.M)
 
     assert exec_start
-    assert exec_start[1] == f"/opt/agent-avenger/deploy/bin/{job}.sh"
-    script = DEPLOY / "bin" / f"{job}.sh"
-    assert script.exists()
-    if os.name != "nt":
-        assert os.access(script, os.X_OK)
+    # Run through bash: a Windows checkout can push the scripts without the executable bit.
+    assert exec_start[1] == f"/bin/bash /opt/agent-avenger/deploy/bin/{job}.sh"
+    assert (DEPLOY / "bin" / f"{job}.sh").exists()
     assert "[Install]" in unit(f"pitwall-{job}.timer")
     assert f"pitwall-{job}.timer" in (DEPLOY / "bin" / "install.sh").read_text(encoding="utf-8")
 
@@ -217,7 +214,7 @@ def test_cloud_init_uses_exactly_what_terraform_passes() -> None:
     rendered = re.sub(r"\$\{\w+\}", "x", template)
     config = yaml.safe_load(rendered)
     assert template.startswith("#cloud-config")
-    assert config["runcmd"][-1] == "/opt/agent-avenger/deploy/bin/install.sh"
+    assert config["runcmd"][-1] == "bash /opt/agent-avenger/deploy/bin/install.sh"
     infra_env = next(f for f in config["write_files"] if f["path"] == "/etc/pitwall/infra.env")
     assert infra_env["permissions"] == "0600"
 
@@ -293,3 +290,18 @@ def test_the_shell_scripts_pass_shellcheck(tmp_path: Path) -> None:
         cwd=tmp_path,
     )
     assert result.returncode == 0, result.stdout
+
+
+def test_no_script_relies_on_the_executable_bit() -> None:
+    deploy = (DEPLOY / "bin" / "deploy.sh").read_text(encoding="utf-8")
+    readme = (DEPLOY / "README.md").read_text(encoding="utf-8")
+
+    assert 'bash "$DEPLOY_DIR/bin/install.sh" --units' in deploy
+    assert not re.search(r"sudo (/opt/agent-avenger/deploy/)?bin/", readme), "run the scripts with bash"
+
+
+def test_the_reader_script_is_safe_to_source_into_the_postgres_entrypoint() -> None:
+    lines = (DEPLOY / "postgres" / "init" / "10-reader.sh").read_text(encoding="utf-8").splitlines()
+
+    assert not [line for line in lines if re.match(r"\s*(set|exit)\b", line)]
+    assert any("ON_ERROR_STOP=1" in line for line in lines)

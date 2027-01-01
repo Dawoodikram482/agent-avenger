@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # ONE-TIME move of the data from Neon to the VM (PW-28): replaces the VM's tables with
 # Neon's. Run it once after the first start, before the nightly copy to Neon is on:
-#   sudo /opt/agent-avenger/deploy/bin/restore-from-neon.sh
+#   sudo bash /opt/agent-avenger/deploy/bin/restore-from-neon.sh
 # Reads NEON_OWNER_URL from .env. Stops ingest and n8n meanwhile, so nothing writes. When
 # it succeeds it turns the nightly copy to Neon on (neon-sync.sh).
 set -Eeuo pipefail

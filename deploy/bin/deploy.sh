@@ -5,7 +5,7 @@
 # stack to what compose.yaml says (and restarts n8n when its workflows changed, so new
 # webhooks register). Otherwise it only starts anything that stopped. Pings HC_DEPLOY_URL
 # every run, so healthchecks.io notices a dead VM. Run it by hand the same way:
-#   sudo /opt/agent-avenger/deploy/bin/deploy.sh
+#   sudo bash /opt/agent-avenger/deploy/bin/deploy.sh
 set -Eeuo pipefail
 # shellcheck source=lib.sh
 . "$(dirname "$0")/lib.sh"
@@ -32,7 +32,7 @@ main() {
   deployed="$(cat "$STATE_DIR/deployed" 2>/dev/null || true)"
   if [ "$after" != "$deployed" ]; then
     log "deploying $after"
-    "$DEPLOY_DIR/bin/install.sh" --units
+    bash "$DEPLOY_DIR/bin/install.sh" --units
     dc pull --quiet
     dc up -d --remove-orphans
     if [ -z "$deployed" ] || ! git diff --quiet "$deployed" "$after" -- deploy/n8n/workflows 2>/dev/null; then

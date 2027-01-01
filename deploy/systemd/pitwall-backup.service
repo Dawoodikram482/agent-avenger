@@ -5,5 +5,5 @@ Requires=docker.service
 
 [Service]
 Type=oneshot
-ExecStart=/opt/agent-avenger/deploy/bin/backup.sh
+ExecStart=/bin/bash /opt/agent-avenger/deploy/bin/backup.sh
 TimeoutStartSec=1h

@@ -69,9 +69,9 @@ The infrastructure guide (PW-28 doc) walks you through it with screenshots. In s
    ```
    Fill in everything for the VM, including `NEON_OWNER_URL` and the healthchecks.io URLs.
    Set `LLM_THREADS=2`.
-4. Start it now rather than waiting up to 5 minutes: `sudo bin/deploy.sh`. The first start
+4. Start it now rather than waiting up to 5 minutes: `sudo bash bin/deploy.sh`. The first start
    pulls the images and the model (about 1 GB), which takes a few minutes.
-5. **Once:** move the data from Neon to the VM: `sudo bin/restore-from-neon.sh`
+5. **Once:** move the data from Neon to the VM: `sudo bash bin/restore-from-neon.sh`
    It asks for `yes`, then replaces the VM's (empty) tables with Neon's and prints the row
    counts. Only after this does the nightly copy back to Neon run. Before the move, a copy
    would wipe the demo's data, so it is held back.
@@ -86,7 +86,7 @@ devices only:
 - UI: `https://pitwall.<tailnet>.ts.net`. n8n: `https://pitwall.<tailnet>.ts.net:8443`.
   MCP server (for Claude Desktop): `https://pitwall.<tailnet>.ts.net:10000/mcp`.
 - SSH: `ssh ubuntu@pitwall` (Tailscale SSH; there are no keys to manage).
-- If Serve was skipped because Tailscale wasn't up yet: `sudo /opt/agent-avenger/deploy/bin/install.sh`
+- If Serve was skipped because Tailscale wasn't up yet: `sudo bash /opt/agent-avenger/deploy/bin/install.sh`
 
 ## Day to day (on the VM, in /opt/agent-avenger/deploy)
 
@@ -96,8 +96,8 @@ devices only:
 | Timers and when they run next | `systemctl list-timers 'pitwall-*'` |
 | A service's logs | `sudo docker compose logs -f --tail 100 agent` |
 | Request debriefs (PW-30) | `sudo docker compose exec ingest pitwall-ingest debrief request --year 2027` |
-| Back up now | `sudo bin/backup.sh` |
-| Copy to Neon now | `sudo bin/neon-sync.sh` |
+| Back up now | `sudo bash bin/backup.sh` |
+| Copy to Neon now | `sudo bash bin/neon-sync.sh` |
 
 **healthchecks.io** (free): make three checks, then put their ping URLs in `.env`:
 - `pitwall-deploy`: period 5 minutes, grace 15 minutes. This one also tells you the VM is down.
