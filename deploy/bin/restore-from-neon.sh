@@ -11,6 +11,7 @@ set -Eeuo pipefail
 main() {
   local image version answer
   NEON_URL="$(env_get NEON_OWNER_URL)"
+  NEON_URL="${NEON_URL/postgresql+psycopg:/postgresql:}"   # pg_dump and psql take libpq URLs
   PGPASSWORD="$(env_get POSTGRES_PASSWORD)"
   export NEON_URL PGPASSWORD
   [ -n "$NEON_URL" ] || { echo "Set NEON_OWNER_URL in $DEPLOY_DIR/.env first." >&2; exit 1; }

@@ -29,12 +29,17 @@ serve() {
     log "Tailscale is not up: skipped Serve (README.md, 'Tailscale')"
     return 0
   fi
-  tailscale serve --bg --https=443 http://127.0.0.1:7860     # the UI
-  tailscale serve --bg --https=8443 http://127.0.0.1:5678    # n8n
-  tailscale serve --bg --https=10000 http://127.0.0.1:8001   # the MCP server (/mcp)
-  log "Tailscale Serve: UI :443, n8n :8443, MCP :10000"
+  # Without HTTPS certificates on in the tailnet, `tailscale serve` prints a link and waits
+  # instead of failing: the timeout keeps the first boot from hanging on it.
+  if timeout 30 tailscale serve --bg --https=443 http://127.0.0.1:7860 &&   # the UI
+    timeout 30 tailscale serve --bg --https=8443 http://127.0.0.1:5678 &&     # n8n
+    timeout 30 tailscale serve --bg --https=10000 http://127.0.0.1:8001; then # MCP (/mcp)
+    log "Tailscale Serve: UI :443, n8n :8443, MCP :10000"
+  else
+    log "Tailscale Serve did not start: turn on HTTPS Certificates in the Tailscale admin (DNS page), then run: sudo bash $DEPLOY_DIR/bin/install.sh"
+  fi
 }
 
 mkdir -p "$STATE_DIR"
 units
-[ "${1:-}" = --units ] || serve || log "Tailscale Serve failed: turn on HTTPS certificates in the Tailscale admin (DNS page), then run install.sh again"
+[ "${1:-}" = --units ] || serve

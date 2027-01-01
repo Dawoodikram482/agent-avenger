@@ -305,3 +305,22 @@ def test_the_reader_script_is_safe_to_source_into_the_postgres_entrypoint() -> N
 
     assert not [line for line in lines if re.match(r"\s*(set|exit)\b", line)]
     assert any("ON_ERROR_STOP=1" in line for line in lines)
+
+
+def test_the_neon_scripts_accept_the_sqlalchemy_form_of_the_url_too() -> None:
+    for name in ("neon-sync.sh", "restore-from-neon.sh"):
+        text = (DEPLOY / "bin" / name).read_text(encoding="utf-8")
+        assert 'NEON_URL="${NEON_URL/postgresql+psycopg:/postgresql:}"' in text, name
+
+
+def test_tailscale_serve_cannot_hang_the_first_boot() -> None:
+    install = (DEPLOY / "bin" / "install.sh").read_text(encoding="utf-8")
+    serves = [
+        line
+        for line in install.splitlines()
+        if "tailscale serve" in line and not line.lstrip().startswith("#")
+    ]
+
+    assert len(serves) == 3
+    for line in serves:
+        assert "timeout 30 tailscale serve --bg" in line
