@@ -41,7 +41,7 @@ variable "boot_volume_gb" {
 
 variable "availability_domain_index" {
   type        = number
-  description = "Which availability domain to try (0, 1 or 2). Change it when the VM fails with 'Out of host capacity'."
+  description = "Which availability domain (0 = the first). Amsterdam has only one, so keep 0 there; in a region with three, 1 or 2 can help when the VM fails with 'Out of host capacity'."
   default     = 0
 }
 

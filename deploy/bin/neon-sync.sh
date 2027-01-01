@@ -20,6 +20,7 @@ main() {
   hc="$(env_get HC_NEON_URL)"
   trap 'ping_hc "$hc" /fail' ERR
   NEON_URL="$(env_get NEON_OWNER_URL)"
+  NEON_URL="${NEON_URL/postgresql+psycopg:/postgresql:}"   # pg_dump and psql take libpq URLs
   PGPASSWORD="$(env_get POSTGRES_PASSWORD)"
   # The quotes are SQL's; the query reaches psql through the environment, unchanged.
   # shellcheck disable=SC2089

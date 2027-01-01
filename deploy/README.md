@@ -56,7 +56,7 @@ database, n8n history and downloaded model are kept:
 
 ## First start on the VM
 
-The infrastructure guide (PW-28 doc) walks you through it with screenshots. In short:
+The infrastructure guide (the PW-28 Word doc) walks you through every click. In short:
 
 1. Apply `infra/oci` in OCI Resource Manager. cloud-init installs Docker and Tailscale,
    clones this repo to `/opt/agent-avenger` and turns the timers on. The VM joins your

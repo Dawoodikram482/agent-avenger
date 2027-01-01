@@ -14,12 +14,13 @@ One Ampere A1 VM on Oracle's Always Free tier runs the whole Pit Wall stack from
 Run it in **OCI Resource Manager** (Console > Developer Services > Resource Manager >
 Stacks): upload this folder as a zip, fill in the Tailscale key, then Plan and Apply.
 Resource Manager signs in as you and keeps the state, so there is no API key to create and
-no state file to look after. The step-by-step runbook, with screenshots, is in the
-infrastructure guide (PW-28 doc).
+no state file to look after. The step-by-step runbook is in the infrastructure guide
+(the PW-28 Word doc).
 
 Nothing here costs money on an Always Free account: Oracle does not charge a free account
-at all. If the VM fails with "Out of host capacity", try `availability_domain_index` 1 or
-2, or again later; Amsterdam's A1 capacity comes and goes.
+at all. If the VM fails with "Out of host capacity", run Apply again later (an hour, or the
+next morning): Amsterdam has a single availability domain, so there is no other one to try,
+and its A1 capacity comes and goes.
 
 **Rebuild:** cloud-init runs only on the first boot, and the VM ignores newer images on
 purpose, so it is never rebuilt by accident. To rebuild it on purpose: let a backup run
